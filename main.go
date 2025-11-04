@@ -3,12 +3,17 @@ package main
 import (
 	"embed"
 	"fmt"
+	"io"
 	"log"
 	"path"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	camera "github.com/tducasse/ebiten-camera"
+	"golang.org/x/image/colornames"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/opentype"
 )
 
 //go:embed assets
@@ -20,6 +25,8 @@ type cameraDemoGame struct {
 	cameraView     *camera.Camera
 	player         player
 	drawOps        ebiten.DrawImageOptions
+	textOps        text.DrawOptions
+	drawFont       *text.GoXFace
 }
 
 type player struct {
@@ -56,6 +63,13 @@ func (demo *cameraDemoGame) Draw(screen *ebiten.Image) {
 	demo.cameraView.Follow.W = demo.player.x * 2
 	//finally draw to the screen
 	demo.cameraView.Draw(demo.displayedLevel, screen)
+	//Newly adding a first pass at an interface
+	demo.textOps.GeoM.Reset()
+	demo.textOps.GeoM.Translate(50, 50) //let's start the text in the upper left of the window
+	demo.textOps.ColorScale.Reset()
+	demo.textOps.ColorScale.ScaleWithColor(colornames.Wheat)
+	info := fmt.Sprintf("Player is at %d, %d", demo.player.x, demo.player.y)
+	text.Draw(screen, info, demo.drawFont, &demo.textOps)
 }
 
 func (demo *cameraDemoGame) Layout(outsideWidth, outsideHeight int) (int, int) {
@@ -67,6 +81,8 @@ func main() {
 	ourCamera := camera.Init(800, 720)
 	backgroundImage := LoadEmbeddedImage("background", "BACKGROUND4.png")
 	displayWorld := ebiten.NewImage(backgroundImage.Bounds().Dx(), backgroundImage.Bounds().Dy())
+	fontFace := LoadFontEmbedded("Square-Black.ttf", 18)
+	drawFace := text.NewGoXFace(fontFace)
 	theplayer := player{
 		pict: LoadEmbeddedImage("sprites", "player.png"),
 		x:    100,
@@ -77,6 +93,7 @@ func main() {
 		displayedLevel: displayWorld,
 		cameraView:     ourCamera,
 		player:         theplayer,
+		drawFont:       drawFace,
 	}
 	err := ebiten.RunGame(game)
 	if err != nil {
@@ -94,4 +111,25 @@ func LoadEmbeddedImage(folderName string, imageName string) *ebiten.Image {
 		fmt.Println("Error loading tile image:", imageName, err)
 	}
 	return ebitenImage
+}
+
+func LoadFontEmbedded(fontFile string, size float64) font.Face {
+	fileHandle, err := EmbeddedAssets.Open(path.Join("assets", fontFile))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fontData, err := io.ReadAll(fileHandle)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ttFont, err := opentype.Parse(fontData)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fontFace, err := opentype.NewFace(ttFont, &opentype.FaceOptions{
+		Size:    size,
+		DPI:     72,
+		Hinting: font.HintingFull,
+	})
+	return fontFace
 }
